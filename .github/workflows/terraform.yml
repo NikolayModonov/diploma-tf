@@ -1,0 +1,63 @@
+name: terraform-cicd
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      YC_CLOUD_ID: ${{ secrets.YC_CLOUD_ID }}
+      YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+      YC_SERVICE_ACCOUNT_KEY_FILE: sa-key.json
+      YC_ZONE: ru-central1-a
+      TF_VAR_node_password: ${{ secrets.TF_VAR_node_password }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write SA key
+        run: echo '${{ secrets.YC_SA_KEY }}' > sa-key.json
+
+      - name: Configure provider mirror
+        run: |
+          cat > .terraformrc << 'EOF'
+          provider_installation {
+            network_mirror {
+              url = "https://terraform-mirror.yandexcloud.net/"
+              include = ["registry.terraform.io/*/*"]
+            }
+            direct {
+              exclude = ["registry.terraform.io/*/*"]
+            }
+          }
+          EOF
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init
+        env:
+          TF_CLI_CONFIG_FILE: .terraformrc
+
+      - name: Terraform Plan (PR)
+        if: github.event_name == 'pull_request'
+        run: terraform plan
+        env:
+          TF_CLI_CONFIG_FILE: .terraformrc
+
+      - name: Terraform Apply (merge to main)
+        if: github.event_name == 'push'
+        run: terraform apply -auto-approve
+        env:
+          TF_CLI_CONFIG_FILE: .terraformrc
