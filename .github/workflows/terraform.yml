@@ -25,6 +25,11 @@ jobs:
 
       - name: Write SA key
         run: echo '${{ secrets.YC_SA_KEY }}' > sa-key.json
+      
+      - name: Write SSH public key
+        run: |
+          mkdir -p ~/.ssh
+          echo '${{ secrets.SSH_PUBLIC_KEY }}' > ~/.ssh/terraform-yc.pub
 
       - name: Configure provider mirror
         run: |
